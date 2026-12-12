@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
 
         TorchView torch = new TorchView(this, key -> {
-            if (on && typed.length() < 64) typed.append(key);
+            if (!on && typed.length() < 64) typed.append(key);
         });
         torch.setOn(on);
         root.addView(torch, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -100,13 +100,14 @@ public class MainActivity extends Activity {
         power.setContentDescription("Encender o apagar");
         power.setOnClickListener(v -> {
             if (!on) {
-                typed.setLength(0);
-                setTorch(true);
-            } else {
+                // PIN correcto: abre la boveda sin prender la luz
                 boolean ok = isPin(typed.toString());
                 typed.setLength(0);
-                setTorch(false);
                 if (ok) { showVault(); return; }
+                setTorch(true);
+            } else {
+                typed.setLength(0);
+                setTorch(false);
             }
             torch.setOn(on);
             paintPower(power);
