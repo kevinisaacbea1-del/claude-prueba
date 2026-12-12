@@ -3,9 +3,9 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/icon"
+        android:icon="@mipmap/ic_launcher"
         android:label="Linterna"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/App">
 
         <activity
             android:name=".MainActivity"

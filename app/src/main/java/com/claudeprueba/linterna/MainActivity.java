@@ -6,6 +6,12 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.drawable.GradientDrawable;
+import android.media.ThumbnailUtils;
+import android.text.TextUtils;
+import android.text.format.Formatter;
+import android.util.Size;
 import android.graphics.Color;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -24,6 +30,8 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int PICK = 1;
@@ -34,6 +42,7 @@ public class MainActivity extends Activity {
     private boolean on, inVault, picking;
     private final StringBuilder typed = new StringBuilder();
     private VideoView player;
+    private final ExecutorService thumbs = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -77,42 +86,49 @@ public class MainActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
 
         LinearLayout root = column();
+        root.setBackgroundColor(Color.BLACK);
 
-        // Teclado invisible: 1-9 en cuadricula y el 0 abajo al centro
-        String[][] keys = {{"1","2","3"}, {"4","5","6"}, {"7","8","9"}, {"","0",""}};
-        for (String[] row : keys) {
-            LinearLayout line = new LinearLayout(this);
-            for (String key : row) {
-                View cell = new View(this);
-                cell.setSoundEffectsEnabled(false);
-                if (!key.isEmpty()) cell.setOnClickListener(v -> {
-                    if (on && typed.length() < 64) typed.append(key);
-                });
-                line.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));
-            }
-            root.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
-        }
+        TorchView torch = new TorchView(this, key -> {
+            if (on && typed.length() < 64) typed.append(key);
+        });
+        torch.setOn(on);
+        root.addView(torch, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        Button power = new Button(this);
-        power.setText(on ? "Apagar" : "Encender");
-        power.setTextSize(22);
+        ImageButton power = new ImageButton(this);
+        paintPower(power);
+        power.setSoundEffectsEnabled(false);
+        power.setContentDescription("Encender o apagar");
         power.setOnClickListener(v -> {
             if (!on) {
                 typed.setLength(0);
                 setTorch(true);
-                power.setText("Apagar");
             } else {
                 boolean ok = isPin(typed.toString());
                 typed.setLength(0);
                 setTorch(false);
-                power.setText("Encender");
-                if (ok) showVault();
+                if (ok) { showVault(); return; }
             }
+            torch.setOn(on);
+            paintPower(power);
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(80));
-        lp.setMargins(dp(40), dp(8), dp(40), dp(32));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(84), dp(84));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(0, dp(8), 0, dp(28));
         root.addView(power, lp);
         setContentView(root);
+    }
+
+    private void paintPower(ImageButton power) {
+        power.setBackground(round(on ? Color.WHITE : 0xFF26262B, 42));
+        power.setImageResource(R.drawable.power);
+        power.setColorFilter(on ? 0xFF2F6BFF : Color.WHITE);
+    }
+
+    private GradientDrawable round(int color, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        return g;
     }
 
     private void setTorch(boolean value) {
@@ -177,42 +193,100 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
 
         LinearLayout root = column();
+        root.setBackgroundColor(Color.BLACK);
+
         LinearLayout bar = new LinearLayout(this);
-        TextView title = text("Mis videos", 22);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(4), dp(48), dp(16), dp(12));
+        TextView title = text("Mis videos", 32);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button add = new Button(this);
-        add.setText("+");
+        TextView add = circle("+");
         add.setOnClickListener(v -> pickVideos());
-        bar.addView(add, new LinearLayout.LayoutParams(dp(64), -2));
-        Button more = new Button(this);
-        more.setText("⋮");
+        bar.addView(add);
+        TextView more = circle("\u22ee");
         more.setOnClickListener(v -> {
             PopupMenu menu = new PopupMenu(this, more);
             menu.getMenu().add("Cambiar PIN");
             menu.setOnMenuItemClickListener(item -> { askNewPin(); return true; });
             menu.show();
         });
-        bar.addView(more, new LinearLayout.LayoutParams(dp(64), -2));
+        bar.addView(more);
         root.addView(bar);
 
         LinearLayout list = column();
+        list.setPadding(dp(12), 0, dp(12), dp(24));
         File[] files = vault().listFiles();
         if (files == null || files.length == 0) {
-            list.addView(text("Toca + para guardar videos", 16));
+            TextView empty = text("Toca + para guardar videos", 16);
+            empty.setTextColor(0xFF9A9AA0);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(120), 0, 0);
+            list.addView(empty);
         } else {
             Arrays.sort(files);
-            for (File f : files) {
-                TextView row = text("▶  " + f.getName(), 18);
-                row.setOnClickListener(v -> play(f));
-                row.setOnLongClickListener(v -> { options(f); return true; });
-                list.addView(row);
-            }
-            list.addView(text("Deja apretado un video para sacarlo o borrarlo", 13));
+            for (File f : files) list.addView(card(f), cardParams());
+            TextView hint = text("Deja apretado un video para sacarlo o borrarlo", 13);
+            hint.setTextColor(0xFF9A9AA0);
+            list.addView(hint);
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
+    }
+
+    private TextView circle(String value) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(24);
+        t.setTextColor(Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(round(0xFF26262B, 24));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        lp.setMarginStart(dp(10));
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private LinearLayout.LayoutParams cardParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 0, 0, dp(10));
+        return lp;
+    }
+
+    private View card(File f) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(12), dp(12), dp(12));
+        row.setBackground(round(0xFF1C1C20, 24));
+
+        ImageView thumb = new ImageView(this);
+        thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumb.setBackground(round(0xFF2E2E34, 14));
+        thumb.setClipToOutline(true);
+        row.addView(thumb, new LinearLayout.LayoutParams(dp(96), dp(64)));
+        thumbs.execute(() -> {
+            try {
+                Bitmap bitmap = ThumbnailUtils.createVideoThumbnail(f, new Size(dp(96), dp(64)), null);
+                runOnUiThread(() -> thumb.setImageBitmap(bitmap));
+            } catch (IOException ignored) { }
+        });
+
+        LinearLayout info = column();
+        TextView name = text(f.getName(), 16);
+        name.setPadding(dp(14), 0, 0, 0);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(name);
+        TextView size = text(Formatter.formatShortFileSize(this, f.length()), 13);
+        size.setPadding(dp(14), dp(2), 0, 0);
+        size.setTextColor(0xFF9A9AA0);
+        info.addView(size);
+        row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+
+        row.setOnClickListener(v -> play(f));
+        row.setOnLongClickListener(v -> { options(f); return true; });
+        return row;
     }
 
     private void play(File f) {
@@ -363,6 +437,7 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(value);
         t.setTextSize(size);
+        t.setTextColor(Color.WHITE);
         t.setPadding(dp(20), dp(14), dp(20), dp(14));
         return t;
     }
