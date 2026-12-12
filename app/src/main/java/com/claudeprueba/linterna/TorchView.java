@@ -72,6 +72,17 @@ class TorchView extends View {
         paint.setStyle(Paint.Style.FILL);
         canvas.drawCircle(288, 549, 27, paint);
         canvas.restore();
+
+        // Guia secreta: un pixel gris en el centro de cada numero
+        paint.setColor(0xFF6E6E6E);
+        float cellW = getWidth() / 3f, cellH = getHeight() * KEYPAD / 4f;
+        for (int i = 0; i < KEYS.length; i++) {
+            if (KEYS[i].isEmpty()) continue;
+            int x = (int) ((i % 3 + 0.5f) * cellW);
+            int y = (int) ((i / 3 + 0.5f) * cellH);
+            canvas.drawRect(x, y, x + 1, y + 1, paint);
+        }
+        paint.setColor(0xFFECECEC);
     }
 
     @Override
