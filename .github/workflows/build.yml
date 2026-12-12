@@ -2,7 +2,7 @@ name: Compilar APK
 
 on:
   push:
-    branches: [main]
+    branches: [linterna]
   workflow_dispatch:
 
 permissions:
@@ -30,17 +30,19 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Renombrar APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Contador.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk linterna.apk
 
       - name: Guardar APK como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: Contador-apk
-          path: Contador.apk
+          name: linterna-apk
+          path: linterna.apk
 
       - name: Publicar APK como Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Contador build ${{ github.run_number }}
-          files: Contador.apk
+          tag_name: linterna-${{ github.run_number }}
+          name: Linterna build ${{ github.run_number }}
+          files: linterna.apk
+          target_commitish: ${{ github.sha }}
+          make_latest: false

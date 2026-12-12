@@ -3,15 +3,25 @@ plugins {
 }
 
 android {
-    namespace 'com.claudeprueba.contador'
+    namespace 'com.claudeprueba.linterna'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.claudeprueba.contador'
-        minSdk 24
+        applicationId 'com.claudeprueba.linterna'
+        minSdk 29
         targetSdk 34
         versionCode 1
         versionName '1.0'
+    }
+
+    // Firma fija: permite actualizar la app sin desinstalar (y sin perder los videos)
+    signingConfigs {
+        debug {
+            storeFile file('linterna.keystore')
+            storePassword 'android'
+            keyAlias 'linterna'
+            keyPassword 'android'
+        }
     }
 
     compileOptions {
