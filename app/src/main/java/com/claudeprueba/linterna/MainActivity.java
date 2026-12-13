@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     private final StringBuilder typed = new StringBuilder();
     private VideoView player;
     private MediaController controls;
+    private int rotation;
     private final ExecutorService thumbs = Executors.newSingleThreadExecutor();
 
     @Override
@@ -307,18 +308,34 @@ public class MainActivity extends Activity {
         lp.setMargins(dp(16), dp(32), 0, 0);
         frame.addView(back, lp);
 
-        // La flecha aparece y desaparece junto con los controles
+        TextView rotate = circle("\u27f3");
+        rotate.setBackground(round(0x99000000, 24));
+        rotate.setContentDescription("Girar pantalla");
+        rotate.setOnClickListener(v -> {
+            boolean landscape = getResources().getConfiguration().orientation
+                    == Configuration.ORIENTATION_LANDSCAPE;
+            rotation = landscape ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+            setRequestedOrientation(rotation);
+        });
+        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END);
+        rlp.setMargins(0, dp(32), dp(16), 0);
+        frame.addView(rotate, rlp);
+
+        // Los botones aparecen y desaparecen junto con los controles
         controls = new MediaController(this) {
             @Override
             public void show(int timeout) {
                 super.show(timeout);
                 back.setVisibility(View.VISIBLE);
+                rotate.setVisibility(View.VISIBLE);
             }
 
             @Override
             public void hide() {
                 super.hide();
                 back.setVisibility(View.GONE);
+                rotate.setVisibility(View.GONE);
             }
         };
         controls.setAnchorView(player);
@@ -326,6 +343,8 @@ public class MainActivity extends Activity {
         player.setOnPreparedListener(mp -> controls.show());
         player.setVideoPath(f.getAbsolutePath());
         setContentView(frame);
+        // USER: solo gira solo si el giro automatico del telefono esta activado
+        rotation = ActivityInfo.SCREEN_ORIENTATION_USER;
         fullscreen(true);
         player.start();
     }
@@ -340,9 +359,8 @@ public class MainActivity extends Activity {
     }
 
     private void fullscreen(boolean full) {
-        // En el reproductor gira con el telefono; el resto de la app queda vertical
-        setRequestedOrientation(full ? ActivityInfo.SCREEN_ORIENTATION_SENSOR
-                : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        // Solo el reproductor puede girar; el resto de la app queda vertical
+        setRequestedOrientation(full ? rotation : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         WindowManager.LayoutParams params = getWindow().getAttributes();
         params.layoutInDisplayCutoutMode = full
                 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
