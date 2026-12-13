@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Bitmap;
@@ -42,6 +44,7 @@ public class MainActivity extends Activity {
     private boolean on, inVault, picking;
     private final StringBuilder typed = new StringBuilder();
     private VideoView player;
+    private MediaController controls;
     private final ExecutorService thumbs = Executors.newSingleThreadExecutor();
 
     @Override
@@ -80,8 +83,8 @@ public class MainActivity extends Activity {
     // ---------- Linterna ----------
 
     private void showTorch() {
+        closePlayer();
         inVault = false;
-        player = null;
         typed.setLength(0);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
 
@@ -189,8 +192,8 @@ public class MainActivity extends Activity {
     }
 
     private void showVault() {
+        closePlayer();
         inVault = true;
-        player = null;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
 
         LinearLayout root = column();
@@ -295,12 +298,79 @@ public class MainActivity extends Activity {
         frame.setBackgroundColor(Color.BLACK);
         player = new VideoView(this);
         frame.addView(player, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        MediaController controls = new MediaController(this);
+
+        TextView back = circle("\u2190");
+        back.setBackground(round(0x99000000, 24));
+        back.setContentDescription("Volver a la lista");
+        back.setOnClickListener(v -> showVault());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START);
+        lp.setMargins(dp(16), dp(32), 0, 0);
+        frame.addView(back, lp);
+
+        // La flecha aparece y desaparece junto con los controles
+        controls = new MediaController(this) {
+            @Override
+            public void show(int timeout) {
+                super.show(timeout);
+                back.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void hide() {
+                super.hide();
+                back.setVisibility(View.GONE);
+            }
+        };
         controls.setAnchorView(player);
         player.setMediaController(controls);
+        player.setOnPreparedListener(mp -> controls.show());
         player.setVideoPath(f.getAbsolutePath());
         setContentView(frame);
+        fullscreen(true);
         player.start();
+    }
+
+    private void closePlayer() {
+        if (player == null) return;
+        controls.hide();
+        player.stopPlayback();
+        player = null;
+        controls = null;
+        fullscreen(false);
+    }
+
+    private void fullscreen(boolean full) {
+        // En el reproductor gira con el telefono; el resto de la app queda vertical
+        setRequestedOrientation(full ? ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.layoutInDisplayCutoutMode = full
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+        getWindow().setAttributes(params);
+        if (full) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().getDecorView().setSystemUiVisibility(full
+                ? View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                : View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        // Al girar, los controles se vuelven a colocar al tocar la pantalla
+        if (controls != null) controls.hide();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && player != null) fullscreen(true);
     }
 
     private void options(File f) {
